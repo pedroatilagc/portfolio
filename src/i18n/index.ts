@@ -63,6 +63,8 @@ export const ui = {
       projects: 'Projetos',
       about: 'Sobre',
       newTab: '(abre em nova aba)',
+      social: 'Sociais',
+      email: 'E-mail',
     },
     langToggle: {
       label: 'Idioma',
@@ -151,6 +153,8 @@ export const ui = {
       projects: 'Projects',
       about: 'About',
       newTab: '(opens in a new tab)',
+      social: 'Social',
+      email: 'Email',
     },
     langToggle: {
       label: 'Language',

@@ -1,19 +1,103 @@
 import { tween, prefersReducedMotion } from './anim';
 import { docLang, ui, translatePath } from '../i18n';
 
-/* ---------- Header: borda/fundo só depois de rolar ---------- */
+/* ---------- Header: cápsula flutuante que some ao rolar para baixo ---------- */
 export function initHeader(): () => void {
   const header = document.querySelector<HTMLElement>('[data-site-header]');
   if (!header) return () => {};
-  const update = () => header.classList.toggle('is-scrolled', window.scrollY > 8);
-  update();
   // O header é persistido entre páginas do mesmo idioma (transition:persist), então o
   // link do toggle PT|EN ficaria apontando para a página onde ele foi criado.
   // A cada navegação, recalcula: a mesma página atual, no outro idioma.
   const toggle = header.querySelector<HTMLAnchorElement>('.lang a');
   if (toggle) toggle.href = translatePath(location.pathname, docLang() === 'pt' ? 'en' : 'pt') + location.hash;
-  window.addEventListener('scroll', update, { passive: true });
-  return () => window.removeEventListener('scroll', update);
+
+  header.classList.remove('is-nav-hidden');
+  let lastY = window.scrollY;
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const y = window.scrollY;
+    header.classList.toggle('is-scrolled', y > 8);
+    const delta = y - lastY;
+    if (Math.abs(delta) < 6) return;
+    const hide = delta > 0 && y > 120 && !header.querySelector(':focus-visible');
+    header.classList.toggle('is-nav-hidden', hide);
+    if (hide) setMenu(false);
+    lastY = y;
+  };
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(update);
+  };
+  const onFocus = (e: FocusEvent) => {
+    if ((e.target as HTMLElement).matches(':focus-visible')) header.classList.remove('is-nav-hidden');
+  };
+
+  const socialBtn = header.querySelector<HTMLButtonElement>('[data-social-toggle]');
+  const socialMenu = header.querySelector<HTMLElement>('[data-social-menu]');
+  const setMenu = (open: boolean, focusBtn = false) => {
+    if (!socialBtn || !socialMenu) return;
+    socialBtn.setAttribute('aria-expanded', String(open));
+    socialMenu.hidden = !open;
+    if (!open && focusBtn) socialBtn.focus();
+  };
+  const onToggle = (e: MouseEvent) => {
+    const open = socialBtn?.getAttribute('aria-expanded') !== 'true';
+    setMenu(open);
+    if (open && e.detail === 0) socialMenu?.querySelector<HTMLAnchorElement>('a')?.focus({ preventScroll: true });
+  };
+  const onDocClick = (e: MouseEvent) => {
+    if (!header.querySelector('[data-social]')?.contains(e.target as Node)) setMenu(false);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && socialBtn?.getAttribute('aria-expanded') === 'true') setMenu(false, true);
+  };
+  const onFocusOut = (e: FocusEvent) => {
+    const social = header.querySelector('[data-social]');
+    if (social && !social.contains(e.relatedTarget as Node)) setMenu(false);
+  };
+  setMenu(false);
+  socialBtn?.addEventListener('click', onToggle);
+  header.querySelector('[data-social]')?.addEventListener('focusout', onFocusOut as EventListener);
+  document.addEventListener('click', onDocClick);
+  document.addEventListener('keydown', onKey);
+  update();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  header.addEventListener('focusin', onFocus);
+
+  const links = [...header.querySelectorAll<HTMLAnchorElement>('[data-nav-section]')];
+  const sections = links
+    .map((a) => document.getElementById(a.dataset.navSection ?? ''))
+    .filter((el): el is HTMLElement => Boolean(el));
+  const isProject = /^\/(en\/projects|projetos)\//.test(location.pathname);
+  const setActive = (id: string | null) =>
+    links.forEach((a) => a.classList.toggle('is-active', a.dataset.navSection === id));
+  setActive(isProject ? 'projetos' : null);
+
+  let io: IntersectionObserver | undefined;
+  if (sections.length) {
+    const visible = new Map<string, number>();
+    io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => visible.set(e.target.id, e.isIntersecting ? e.intersectionRatio : 0));
+        const best = [...visible.entries()].filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1])[0];
+        setActive(best ? best[0] : null);
+      },
+      { rootMargin: '-35% 0px -45% 0px', threshold: [0, 0.25, 0.5, 1] },
+    );
+    sections.forEach((s) => io!.observe(s));
+  }
+
+  return () => {
+    window.removeEventListener('scroll', onScroll);
+    header.removeEventListener('focusin', onFocus);
+    socialBtn?.removeEventListener('click', onToggle);
+    header.querySelector('[data-social]')?.removeEventListener('focusout', onFocusOut as EventListener);
+    document.removeEventListener('click', onDocClick);
+    document.removeEventListener('keydown', onKey);
+    io?.disconnect();
+  };
 }
 
 /* ---------- Botão copiar nos blocos de código (Shiki) ---------- */
